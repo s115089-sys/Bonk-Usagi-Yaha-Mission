@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>狂敲烏薩奇！呀哈大作戰</title>
+    <style>
+        :root {
+            --bg-color: #fff8e7;
+            --grass-color: #a8e6cf;
+            --dirt-color: #7d5a4f;
+            --hole-color: #3d2c2e;
+            --usagi-color: #ffe066;
+            --chiikawa-color: #ffb7b2;
+            --hachiware-color: #a2d2ff;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+            background-color: var(--bg-color);
+            color: #4a3b32;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        h1 {
+            margin: 0 0 10px 0;
+            font-size: 2.2rem;
+            color: #e67e22;
+            text-shadow: 2px 2px 0 #fff, 4px 4px 0 rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .subtitle {
+            margin-bottom: 20px;
+            font-size: 1rem;
+            color: #7f6a5c;
+            text-align: center;
+        }
+
+        /* 狀態列 */
+        .stats-bar {
+            display: flex;
+            gap: 20px;
+            background: #fff;
+            padding: 12px 30px;
+            border-radius: 50px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            margin-bottom: 25px;
+            font-size: 1.3rem;
+            font-weight: bold;
+            border: 3px solid #ffe066;
+        }
+
+        .stat-item span {
+            color: #e67e22;
+            font-size: 1.5rem;
+        }
+
+        /* 遊戲主區域 */
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            background: var(--grass-color);
+            padding: 30px;
+            border-radius: 25px;
+            box-shadow: 0 10px 0 #7bc6a4, 0 15px 25px rgba(0,0,0,0.15);
+            max-width: 600px;
+            width: 100%;
+            position: relative;
+        }
+
+        /* 反擊震動動畫 */
+        .shake {
+            animation: shake 0.35s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-4px, 0, 0); }
+            20%, 80% { transform: translate3d(6px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-8px, 0, 0); }
+            40%, 60% { transform: translate3d(8px, 0, 0); }
+        }
+
+        /* 單一洞口容器 */
+        .hole {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            background: var(--hole-color);
+            border-radius: 50% / 35%;
+            overflow: hidden;
+            box-shadow: inset 0 12px 15px rgba(0,0,0,0.6);
+            border-bottom: 6px solid #8c665a;
+            cursor: crosshair;
+        }
+
+        /* 洞口土堆前景 */
+        .hole::after {
+            content: "";
+            position: absolute;
+            bottom: -10px;
+            left: -5%;
+            width: 110%;
+            height: 28%;
+            background: var(--dirt-color);
+            border-radius: 50%;
+            z-index: 3;
+            pointer-events: none;
+            box-shadow: inset 0 4px 6px rgba(255,255,255,0.2);
+        }
+
+        /* 角色容器 */
+        .character {
+            position: absolute;
+            bottom: -100%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 85%;
+            height: 85%;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            transition: bottom 0.12s ease-out;
+            z-index: 2;
+            cursor: pointer;
+        }
+
+        .hole.up .character {
+            bottom: 8%;
+        }
+
+        .character img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            pointer-events: none;
+            filter: drop-shadow(0 4px 4px rgba(0,0,0,0.3));
+        }
+
+        /* 如果圖片載入失敗的備援樣式 */
+        .fallback-label {
+            display: none;
+            width: 80%;
+            height: 80%;
+            border-radius: 50%;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 1.1rem;
+            color: #333;
+            border: 3px solid #fff;
+        }
+
+        /* 被擊中效果 */
+        .character.hit-good {
+            transform: translateX(-50%) scale(0.85, 0.7) rotate(10deg);
+            filter: brightness(1.3);
+        }
+
+        .character.hit-bad {
+            transform: translateX(-50%) scale(1.2);
+            filter: drop-shadow(0 0 10px red);
+        }
+
+        /* 浮動文字 / 大叫特效 */
+        .popup-text {
+            position: fixed;
+            font-weight: 900;
+            font-size: 1.8rem;
+            pointer-events: none;
+            z-index: 100;
+            animation: floatUp 0.8s ease-out forwards;
+            text-shadow: 2px 2px 0 #fff, -2px -2px 0 #fff, 2px -2px 0 #fff, -2px 2px 0 #fff;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(0.8); }
+            20% { transform: translate(-50%, -20px) scale(1.3); }
+            100% { opacity: 0; transform: translate(-50%, -80px) scale(1); }
+        }
+
+        /* 按鈕區 */
+        .controls {
+            margin-top: 30px;
+            display: flex;
+            gap: 15px;
+        }
+
+        button {
+            padding: 12px 35px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 50px;
+            background: #ff9f1c;
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #d97706;
+            transition: all 0.1s;
+        }
+
+        button:hover {
+            background: #ffb347;
+        }
+
+        button:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #d97706;
+        }
+
+        button:disabled {
+            background: #ccc;
+            box-shadow: 0 5px 0 #999;
+            cursor: not-allowed;
+        }
+
+        /* 遊戲結束遮罩 */
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+        }
+
+        .modal {
+            background: #fff;
+            padding: 35px 50px;
+            border-radius: 25px;
+            text-align: center;
+            border: 5px solid #ffe066;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .modal h2 {
+            margin-top: 0;
+            color: #e67e22;
+            font-size: 2rem;
+        }
+
+        .modal p {
+            font-size: 1.4rem;
+            margin: 15px 0 25px;
+        }
+
+        /* 圖片對應說明 */
+        .legend {
+            margin-top: 20px;
+            display: flex;
+            gap: 20px;
+            font-size: 0.95rem;
+            background: rgba(255,255,255,0.7);
+            padding: 8px 20px;
+            border-radius: 15px;
+        }
+
+        @media (max-width: 500px) {
+            .game-board {
+                gap: 12px;
+                padding: 15px;
+            }
+            .stats-bar {
+                font-size: 1.1rem;
+                padding: 10px 20px;
+            }
+            h1 { font-size: 1.8rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>狂敲烏薩奇！呀哈大作戰</h1>
+    <div class="subtitle">只打 <b>烏薩奇</b> (+10分)，小心別打到吉伊卡哇或小八 (-15分 & 扣時間)！</div>
+
+    <div class="stats-bar">
+        <div class="stat-item">分數：<span id="score">0</span></div>
+        <div class="stat-item">時間：<span id="time">30</span> 秒</div>
+        <div class="stat-item">連擊：<span id="combo">0</span></div>
+    </div>
+
+    <div class="game-board" id="gameBoard">
+        <!-- 洞口由 JS 動態生成 -->
+    </div>
+
+    <div class="legend">
+        <div>🎯 <b>烏薩奇</b> (+10)</div>
+        <div>⚠️ <b>吉伊</b> (-15 / -2秒)</div>
+        <div>⚠️ <b>小八</b> (-15 / -2秒)</div>
+    </div>
+
+    <div class="controls">
+        <button id="startBtn">開始遊戲</button>
+    </div>
+
+    <div class="overlay" id="gameOverModal">
+        <div class="modal">
+            <h2>時間到！</h2>
+            <p>你的最終得分：<strong id="finalScore" style="color:#e67e22; font-size:2rem;">0</strong></p>
+            <p id="resultComment" style="font-size:1.1rem; color:#666;"></p>
+            <button id="restartBtn">再玩一次</button>
+        </div>
+    </div>
+
+    <script>
+        // 角色設定
+        const CHARACTERS = [
+            { id: 'usagi', name: '烏薩奇', img: '烏薩奇', isTarget: true, color: '#ffe066', shouts: ['呀哈!!', '嗚啦!!', '哈哈!!', '普魯魯!!'] },
+            { id: 'chiikawa', name: '吉伊', img: '吉伊', isTarget: false, color: '#ffb7b2', shouts: ['哇...!!', '不要打我! -15', '哇啊啊! -2秒'] },
+            { id: 'hachiware', name: '小八', img: '小八', isTarget: false, color: '#a2d2ff', shouts: ['咦咦!?', '太過分了! -15', '反擊啦! -2秒'] }
+        ];
+
+        const HOLE_COUNT = 9;
+        const GAME_DURATION = 30;
+
+        let score = 0;
+        let timeLeft = GAME_DURATION;
+        let combo = 0;
+        let gameTimer = null;
+        let peepTimer = null;
+        let isPlaying = false;
+        let lastHoleIndex = -1;
+        let activeHoles = new Set();
+
+        const gameBoard = document.getElementById('gameBoard');
+        const scoreEl = document.getElementById('score');
+        const timeEl = document.getElementById('time');
+        const comboEl = document.getElementById('combo');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const gameOverModal = document.getElementById('gameOverModal');
+        const finalScoreEl = document.getElementById('finalScore');
+        const resultCommentEl = document.getElementById('resultComment');
+
+        // 音效合成器 (Web Audio API，不需外部音檔)
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+
+        function playSound(type) {
+            if (!audioCtx) audioCtx = new AudioCtx();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+            if (type === 'usagi') {
+                // 烏薩奇高音大叫模擬「呀哈！」
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(1200, now + 0.08);
+                osc.frequency.exponentialRampToValueAtTime(900, now + 0.16);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+                osc.start(now);
+                osc.stop(now + 0.22);
+            } else {
+                // 點錯低音反擊
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.linearRampToValueAtTime(90, now + 0.25);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+        }
+
+        // 初始化洞口
+        function initBoard() {
+            gameBoard.innerHTML = '';
+            for (let i = 0; i < HOLE_COUNT; i++) {
+                const hole = document.createElement('div');
+                hole.classList.add('hole');
+                hole.dataset.index = i;
+
+                const charDiv = document.createElement('div');
+                charDiv.classList.add('character');
+
+                const img = document.createElement('img');
+                img.alt = 'character';
+                
+                // 圖片載入失敗時的備援文字圓形
+                const fallback = document.createElement('div');
+                fallback.classList.add('fallback-label');
+
+                img.onerror = function() {
+                    img.style.display = 'none';
+                    fallback.style.display = 'flex';
+                };
+                img.onload = function() {
+                    img.style.display = 'block';
+                    fallback.style.display = 'none';
+                };
+
+                charDiv.appendChild(img);
+                charDiv.appendChild(fallback);
+                hole.appendChild(charDiv);
+
+                charDiv.addEventListener('mousedown', (e) => whack(e, hole, charDiv));
+                charDiv.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    whack(e.touches[0], hole, charDiv);
+                }, { passive: false });
+
+                gameBoard.appendChild(hole);
+            }
+        }
+
+        // 隨機選擇洞口
+        function randomHole() {
+            const holes = document.querySelectorAll('.hole');
+            let idx;
+            let attempts = 0;
+            do {
+                idx = Math.floor(Math.random() * holes.length);
+                attempts++;
+            } while ((idx === lastHoleIndex || activeHoles.has(idx)) && attempts < 10);
+            lastHoleIndex = idx;
+            return holes[idx];
+        }
+
+        // 隨機選擇角色 (烏薩奇機率約 60%，干擾項各 20%)
+        function randomCharacter() {
+            const r = Math.random();
+            if (r < 0.6) return CHARACTERS[0]; // 烏薩奇
+            if (r < 0.8) return CHARACTERS[1]; // 吉伊
+            return CHARACTERS[2]; // 小八
+        }
+
+        // 讓角色探頭
+        function peep() {
+            if (!isPlaying) return;
+
+            const hole = randomHole();
+            const holeIdx = Number(hole.dataset.index);
+            if (activeHoles.has(holeIdx)) {
+                peepTimer = setTimeout(peep, 200);
+                return;
+            }
+
+            const charData = randomCharacter();
+            const charDiv = hole.querySelector('.character');
+            const img = charDiv.querySelector('img');
+            const fallback = charDiv.querySelector('.fallback-label');
+
+            // 設定角色資訊
+            charDiv.dataset.type = charData.id;
+            charDiv.dataset.hit = 'false';
+            charDiv.classList.remove('hit-good', 'hit-bad');
+            
+            img.src = charData.img;
+            fallback.textContent = charData.name;
+            fallback.style.backgroundColor = charData.color;
+
+            hole.classList.add('up');
+            activeHoles.add(holeIdx);
+
+            // 停留時間隨剩餘時間加快
+            const speedFactor = Math.max(0.5, timeLeft / GAME_DURATION);
+            const showTime = Math.floor((Math.random() * 700 + 1300) * speedFactor);
+
+            setTimeout(() => {
+                hole.classList.remove('up');
+                activeHoles.delete(holeIdx);
+            }, showTime);
+
+            // 下一次出現的間隔
+            const nextDelay = Math.floor((Math.random() * 500 + 800) * speedFactor);
+            peepTimer = setTimeout(peep, nextDelay);
+        }
+
+        // 點擊判定
+        function whack(e, hole, charDiv) {
+            if (!isPlaying || !hole.classList.contains('up') || charDiv.dataset.hit === 'true') return;
+
+            charDiv.dataset.hit = 'true';
+            const type = charDiv.dataset.type;
+            const charData = CHARACTERS.find(c => c.id === type);
+            const shoutText = charData.shouts[Math.floor(Math.random() * charData.shouts.length)];
+
+            const x = e.clientX || (hole.getBoundingClientRect().left + hole.offsetWidth / 2);
+            const y = e.clientY || (hole.getBoundingClientRect().top);
+
+            if (charData.isTarget) {
+                // 打中烏薩奇
+                combo++;
+                const bonus = combo >= 5 ? 5 : 0;
+                score += 10 + bonus;
+                charDiv.classList.add('hit-good');
+                playSound('usagi');
+                showPopupText(x, y, `${shoutText} +${10 + bonus}`, '#e67e22');
+            } else {
+                // 打錯角色：扣分 + 扣時間 + 震動反擊
+                combo = 0;
+                score = Math.max(0, score - 15);
+                timeLeft = Math.max(0, timeLeft - 2);
+                charDiv.classList.add('hit-bad');
+                playSound('bad');
+                showPopupText(x, y, shoutText, '#e74c3c');
+
+                // 畫面震動效果
+                gameBoard.classList.remove('shake');
+                void gameBoard.offsetWidth;
+                gameBoard.classList.add('shake');
+            }
+
+            updateUI();
+
+            // 擊中後迅速縮回
+            setTimeout(() => {
+                hole.classList.remove('up');
+            }, 150);
+        }
+
+        // 浮動文字特效
+        function showPopupText(x, y, text, color) {
+            const el = document.createElement('div');
+            el.classList.add('popup-text');
+            el.textContent = text;
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            el.style.color = color;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        function updateUI() {
+            scoreEl.textContent = score;
+            timeEl.textContent = timeLeft;
+            comboEl.textContent = combo;
+        }
+
+        // 開始遊戲
+        function startGame() {
+            if (isPlaying) return;
+            score = 0;
+            timeLeft = GAME_DURATION;
+            combo = 0;
+            isPlaying = true;
+            activeHoles.clear();
+            updateUI();
+
+            gameOverModal.style.display = 'none';
+            startBtn.disabled = true;
+
+            peep();
+            gameTimer = setInterval(() => {
+                timeLeft--;
+                if (timeLeft <= 0) {
+                    timeLeft = 0;
+                    endGame();
+                }
+                updateUI();
+            }, 1000);
+        }
+
+        // 結束遊戲
+        function endGame() {
+            isPlaying = false;
+            clearInterval(gameTimer);
+            clearTimeout(peepTimer);
+            startBtn.disabled = false;
+
+            document.querySelectorAll('.hole').forEach(h => h.classList.remove('up'));
+            finalScoreEl.textContent = score;
+
+            if (score >= 250) {
+                resultCommentEl.textContent = '太神啦！烏薩奇已經叫到喉嚨沙啞了！！';
+            } else if (score >= 120) {
+                resultCommentEl.textContent = '手速不錯喔！呀哈！！';
+            } else {
+                resultCommentEl.textContent = '再接再厲，小心別誤傷吉伊卡哇跟小八喔！';
+            }
+
+            gameOverModal.style.display = 'flex';
+        }
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        initBoard();
+    </script>
+</body>
+</html>
